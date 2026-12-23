@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>RM 3D 人物 Demo — CC0 素材＋骨架動畫</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:#a8d8ea;color:#1c2733}
+  #game{position:fixed;inset:0;touch-action:none}
+  canvas{display:block}
+  .hud{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none;z-index:5}
+  .pill{background:rgba(255,255,255,.88);backdrop-filter:blur(8px);border-radius:999px;padding:8px 16px;font-weight:700;font-size:16px;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+  .pill small{font-weight:500;color:#5a6b7a}
+  #state{position:fixed;top:calc(env(safe-area-inset-top) + 60px);left:12px;z-index:5;pointer-events:none;background:rgba(28,39,51,.55);color:#fff;border-radius:10px;padding:5px 12px;font-size:13px}
+  .overlay{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(20,32,44,.45);backdrop-filter:blur(4px);padding:20px}
+  .card{background:#fff;border-radius:20px;padding:28px 26px;max-width:420px;width:100%;text-align:center;box-shadow:0 16px 48px rgba(0,0,0,.3)}
+  .card h1{margin:0 0 6px;font-size:24px}
+  .card p{margin:8px 0;color:#46586a;line-height:1.65;font-size:15px}
+  .card .keys{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;text-align:left;margin:16px auto;max-width:300px;font-size:14px;color:#33465a}
+  .card .keys b{background:#eef3f7;border-radius:6px;padding:2px 8px;text-align:center;font-size:13px;white-space:nowrap}
+  .btn{pointer-events:auto;border:0;background:#1c2733;color:#fff;font-size:17px;font-weight:700;padding:13px 38px;border-radius:999px;cursor:pointer;margin-top:10px}
+  .btn:active{transform:scale(.97)}
+  .hidden{display:none!important}
+  #loading .spin{width:44px;height:44px;border:5px solid #dbe6ee;border-top-color:#1c2733;border-radius:50%;margin:0 auto 14px;animation:s 0.9s linear infinite}
+  @keyframes s{to{transform:rotate(360deg)}}
+  #error{position:fixed;left:12px;right:12px;bottom:110px;z-index:20;background:#b3261e;color:#fff;border-radius:12px;padding:12px 16px;font-size:14px;line-height:1.5}
+  /* mobile controls */
+  #joy{position:fixed;left:22px;bottom:calc(env(safe-area-inset-bottom) + 26px);width:124px;height:124px;border-radius:50%;background:rgba(255,255,255,.25);border:2px solid rgba(255,255,255,.55);z-index:6;touch-action:none}
+  #joyKnob{position:absolute;left:50%;top:50%;width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,.92);box-shadow:0 3px 12px rgba(0,0,0,.25);transform:translate(-50%,-50%)}
+  #jumpBtn{position:fixed;right:26px;bottom:calc(env(safe-area-inset-bottom) + 36px);width:84px;height:84px;border-radius:50%;border:2px solid rgba(255,255,255,.6);background:rgba(28,39,51,.55);color:#fff;font-size:16px;font-weight:700;z-index:6;touch-action:none}
+  #jumpBtn:active{background:rgba(28,39,51,.8)}
+  @media (hover:hover) and (pointer:fine){ #joy,#jumpBtn{display:none} }
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<div id="game"></div>
+
+<div class="hud">
+  <div class="pill">🪙 <span id="coins">0 / 12</span></div>
+  <div class="pill"><small>時間</small> <span id="time">0.0</span>s</div>
+</div>
+<div id="state">載入中…</div>
+
+<div id="loading" class="overlay">
+  <div class="card"><div class="spin"></div><h1>載入騎士中</h1><p>正在載入 CC0 角色模型與骨架動畫…</p></div>
+</div>
+
+<div id="start" class="overlay hidden">
+  <div class="card">
+    <h1>⚔️ 騎士撿金幣</h1>
+    <p>3D 人物流程驗證 demo：角色是 KayKit 的 CC0 騎士素材（已綁骨架＋動畫），不是程序建模。把場上的 12 枚金幣全部撿完！</p>
+    <div class="keys">
+      <b>WASD / 方向鍵</b><span>移動（手機用左下搖桿）</span>
+      <b>Shift</b><span>奔跑（搖桿推到底也會跑）</span>
+      <b>空白鍵</b><span>跳躍（手機按右下按鈕）</span>
+      <b>拖曳畫面</b><span>旋轉鏡頭</span>
+    </div>
+    <button class="btn" id="startBtn">開始遊戲</button>
+  </div>
+</div>
+
+<div id="win" class="overlay hidden">
+  <div class="card">
+    <h1>🎉 全部撿完了！</h1>
+    <p id="winText"></p>
+    <button class="btn" id="againBtn">再玩一次</button>
+  </div>
+</div>
+
+<div id="error" class="hidden"></div>
+<div id="joy"><div id="joyKnob"></div></div>
+<button id="jumpBtn">跳躍</button>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const $ = id => document.getElementById(id);
+const showError = msg => { const e=$('error'); e.textContent='⚠️ '+msg; e.classList.remove('hidden'); };
+
+// ---------- renderer / scene ----------
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+$('game').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xa8d8ea);
+scene.fog = new THREE.Fog(0xa8d8ea, 45, 110);
+
+const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.1, 300);
+
+scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x6a9a5b, 1.15));
+const sun = new THREE.DirectionalLight(0xfff2d9, 2.4);
+sun.position.set(18,30,12);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-32; sun.shadow.camera.right=32;
+sun.shadow.camera.top=32; sun.shadow.camera.bottom=-32;
+sun.shadow.camera.far=80; sun.shadow.bias=-0.0004;
+scene.add(sun);
+
+// ---------- environment (simple low-poly scenery) ----------
+const WORLD_R = 27;
+const mat = c => new THREE.MeshStandardMaterial({color:c, roughness:.9, flatShading:true});
+
+const ground = new THREE.Mesh(new THREE.CircleGeometry(WORLD_R+6, 48), mat(0x77b255));
+ground.rotation.x = -Math.PI/2; ground.receiveShadow = true; scene.add(ground);
+const inner = new THREE.Mesh(new THREE.CircleGeometry(WORLD_R, 48), mat(0x84c25e));
+inner.rotation.x = -Math.PI/2; inner.position.y = 0.01; inner.receiveShadow = true; scene.add(inner);
+// dirt path cross
+for (const rot of [0, Math.PI/2]) {
+  const path = new THREE.Mesh(new THREE.PlaneGeometry(3.2, WORLD_R*2), mat(0xd9c08a));
+  path.rotation.x = -Math.PI/2; path.rotation.z = rot; path.position.y = 0.02;
+  path.receiveShadow = true; scene.add(path);
+}
+const plaza = new THREE.Mesh(new THREE.CircleGeometry(3.4, 32), mat(0xe3cf9e));
+plaza.rotation.x = -Math.PI/2; plaza.position.y = 0.03; plaza.receiveShadow = true; scene.add(plaza);
+
+// deterministic pseudo-random
+let seed = 42; const rnd = () => (seed = (seed*16807)%2147483647) / 2147483647;
+
+const obstacles = []; // {x,z,r}
+function tree(x,z,s=1){
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.18*s,.26*s,1.1*s,7), mat(0x8a5a33));
+  trunk.position.y = .55*s; trunk.castShadow = true; g.add(trunk);
+  const greens=[0x3e8e4f,0x4da35c,0x357a44];
+  [[1.15,1.9],[0.9,2.7],[0.62,3.4]].forEach(([r,y],i)=>{
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(r*s,1.7*s,8), mat(greens[i%3]));
+    cone.position.y = y*s; cone.castShadow = true; g.add(cone);
+  });
+  g.position.set(x,0,z); g.rotation.y = rnd()*Math.PI*2; scene.add(g);
+  obstacles.push({x,z,r:.55*s});
+}
+function rock(x,z,s=1){
+  const r = new THREE.Mesh(new THREE.DodecahedronGeometry(.7*s,0), mat(0x9aa3ab));
+  r.position.set(x,.35*s,z); r.rotation.set(rnd()*3,rnd()*3,rnd()*3);
+  r.castShadow = r.receiveShadow = true; scene.add(r);
+  obstacles.push({x,z,r:.8*s});
+}
+function flower(x,z){
+  const c=[0xff6b81,0xffd93d,0xffffff,0xc084fc][Math.floor(rnd()*4)];
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(.02,.02,.32,5), mat(0x3e8e4f));
+  stem.position.set(x,.16,z); scene.add(stem);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.09,8,6), mat(c));
+  head.position.set(x,.36,z); scene.add(head);
+}
+// ring of trees + scattered scenery (keep paths/plaza clear)
+for (let i=0;i<26;i++){
+  const a=i/26*Math.PI*2, r=WORLD_R-1.5-rnd()*2;
+  tree(Math.cos(a)*r, Math.sin(a)*r, .9+rnd()*.7);
+}
+[[-9,-7,1.2],[11,-10,1],[-13,6,1.1],[8,13,1.25],[-6,15,.9],[16,4,1],[-17,-3,.95],[4,-17,1.1]]
+  .forEach(([x,z,s])=>tree(x,z,s));
+[[-5,-12,1],[14,9,.8],[-15,11,1.2],[18,-6,.9],[6,7,.6],[-10,-16,.8]].forEach(([x,z,s])=>rock(x,z,s));
+for (let i=0;i<70;i++){
+  const a=rnd()*Math.PI*2, r=4+rnd()*(WORLD_R-6), x=Math.cos(a)*r, z=Math.sin(a)*r;
+  if (Math.abs(x)<2.2||Math.abs(z)<2.2) continue;
+  flower(x,z);
+}
+// clouds
+for (let i=0;i<7;i++){
+  const g=new THREE.Group(), m=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true});
+  for(let j=0;j<4;j++){
+    const s=new THREE.Mesh(new THREE.SphereGeometry(1.4+rnd()*1.4,7,6),m);
+    s.position.set(j*1.8-2.7,rnd()*.6,rnd()*.8); s.scale.y=.55; g.add(s);
+  }
+  g.position.set((rnd()-.5)*90, 20+rnd()*8, (rnd()-.5)*90); scene.add(g);
+}
+
+// ---------- coins ----------
+const coinGeo = new THREE.CylinderGeometry(.42,.42,.1,24);
+const coinMat = new THREE.MeshStandardMaterial({color:0xffc93d, metalness:.75, roughness:.25, emissive:0x664d00});
+const coinSpots = [[6,0],[-6,0],[0,7],[0,-7],[10,10],[-11,9],[12,-9],[-9,-12],[19,2],[-19,-2],[3,19],[-3,-20]];
+let coins = [];
+function spawnCoins(){
+  coins.forEach(c=>scene.remove(c.mesh)); coins=[];
+  for (const [x,z] of coinSpots){
+    const mesh = new THREE.Mesh(coinGeo, coinMat);
+    mesh.rotation.x = Math.PI/2; mesh.castShadow = true;
+    mesh.position.set(x,1,z); scene.add(mesh);
+    coins.push({mesh, taken:false, phase:Math.random()*6});
+  }
+  updateHud();
+}
+
+// ---------- character (CC0 KayKit Knight, rigged + animated) ----------
+const CLIPS = { idle:'Idle', walk:'Walking_A', run:'Running_A',
+                jumpStart:'Jump_Start', jumpAir:'Jump_Idle', jumpLand:'Jump_Land' };
+const player = { pos:new THREE.Vector3(0,0,4), velY:0, grounded:true, heading:Math.PI, speed:0 };
+let model=null, mixer=null, actions={}, current=null, landTimer=0;
+
+function setAnim(name, fade=0.22){
+  if (!actions[name] || current===name) return;
+  const next = actions[name];
+  next.reset().setEffectiveWeight(1).fadeIn(fade).play();
+  if (current && actions[current]) actions[current].fadeOut(fade);
+  current = name;
+  $('state').textContent = '動畫：'+CLIPS[name];
+}
+
+new GLTFLoader().load('Knight.glb', gltf => {
+  model = gltf.scene;
+  // keep sword + round shield, hide the other bundled weapon/shield variants
+  const hide = ['1H_Sword_Offhand','Badge_Shield','Rectangle_Shield','Spike_Shield','2H_Sword'];
+  model.traverse(o=>{
+    if (hide.includes(o.name)) o.visible=false;
+    if (o.isMesh){ o.castShadow=true; o.frustumCulled=false; }
+  });
+  model.position.copy(player.pos);
+  model.rotation.y = player.heading;
+  scene.add(model);
+
+  mixer = new THREE.AnimationMixer(model);
+  const names = gltf.animations.map(a=>a.name);
+  console.log('可用動畫 clips:', names);
+  for (const [key,clipName] of Object.entries(CLIPS)){
+    const clip = THREE.AnimationClip.findByName(gltf.animations, clipName);
+    if (!clip){ showError(`模型裡找不到動畫「${clipName}」，可用：${names.join(', ')}`); continue; }
+    const action = mixer.clipAction(clip);
+    if (key==='jumpStart'||key==='jumpLand'){ action.setLoop(THREE.LoopOnce); action.clampWhenFinished=true; }
+    actions[key]=action;
+  }
+  setAnim('idle', 0);
+  $('loading').classList.add('hidden');
+  $('start').classList.remove('hidden');
+}, xhr => {
+  if (xhr.total) $('state').textContent = `載入模型 ${Math.round(xhr.loaded/xhr.total*100)}%`;
+}, err => {
+  $('loading').classList.add('hidden');
+  showError('角色模型載入失敗，請確認 Knight.glb 與 index.html 在同一資料夾，並用 http server 開啟（不要直接雙擊 file://）。'+(err?.message||''));
+  $('state').textContent = '載入失敗';
+});
+
+// ---------- input ----------
+const keys = {};
+addEventListener('keydown', e=>{
+  keys[e.code]=true;
+  if (e.code==='Space'){ e.preventDefault(); tryJump(); }
+});
+addEventListener('keyup', e=>keys[e.code]=false);
+
+const joy = {active:false, id:null, x:0, y:0};
+const joyEl=$('joy'), knob=$('joyKnob');
+function joyMove(e){
+  const r=joyEl.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
+  let dx=(e.clientX-cx)/(r.width/2), dy=(e.clientY-cy)/(r.height/2);
+  const len=Math.hypot(dx,dy); if(len>1){dx/=len;dy/=len;}
+  joy.x=dx; joy.y=dy;
+  knob.style.transform=`translate(calc(-50% + ${dx*36}px), calc(-50% + ${dy*36}px))`;
+}
+joyEl.addEventListener('pointerdown',e=>{joy.active=true;joy.id=e.pointerId;joyEl.setPointerCapture(e.pointerId);joyMove(e);});
+joyEl.addEventListener('pointermove',e=>{if(joy.active&&e.pointerId===joy.id)joyMove(e);});
+const joyEnd=e=>{if(e.pointerId===joy.id){joy.active=false;joy.x=joy.y=0;knob.style.transform='translate(-50%,-50%)';}};
+joyEl.addEventListener('pointerup',joyEnd); joyEl.addEventListener('pointercancel',joyEnd);
+$('jumpBtn').addEventListener('pointerdown',e=>{e.preventDefault();tryJump();});
+
+// camera orbit drag
+let camYaw = Math.PI, camPitch = 0.34, camDist = 7.6, dragging=null;
+renderer.domElement.addEventListener('pointerdown',e=>dragging={id:e.pointerId,x:e.clientX,y:e.clientY});
+addEventListener('pointermove',e=>{
+  if(!dragging||e.pointerId!==dragging.id) return;
+  camYaw   -= (e.clientX-dragging.x)*0.005;
+  camPitch  = THREE.MathUtils.clamp(camPitch+(e.clientY-dragging.y)*0.004, 0.08, 1.25);
+  dragging.x=e.clientX; dragging.y=e.clientY;
+});
+addEventListener('pointerup',e=>{if(dragging&&e.pointerId===dragging.id)dragging=null;});
+addEventListener('wheel',e=>{camDist=THREE.MathUtils.clamp(camDist+e.deltaY*0.01,4.5,14);},{passive:true});
+
+function tryJump(){
+  if (!started || !player.grounded || !model) return;
+  player.velY = 7.2; player.grounded=false; landTimer=0;
+  setAnim('jumpStart',0.08);
+}
+
+// ---------- game state ----------
+let started=false, startTime=0, elapsed=0, collected=0;
+function updateHud(){ $('coins').textContent = `${collected} / ${coinSpots.length}`; }
+function resetGame(){
+  collected=0; elapsed=0; startTime=performance.now();
+  player.pos.set(0,0,4); player.velY=0; player.grounded=true; player.heading=Math.PI;
+  spawnCoins(); updateHud();
+}
+$('startBtn').onclick=()=>{ $('start').classList.add('hidden'); started=true; resetGame(); };
+$('againBtn').onclick=()=>{ $('win').classList.add('hidden'); started=true; resetGame(); };
+spawnCoins();
+
+// ---------- main loop ----------
+const clock = new THREE.Clock();
+const camTarget = new THREE.Vector3();
+function animate(){
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  // input vector (camera-relative)
+  let ix=0, iz=0;
+  if (keys.KeyW||keys.ArrowUp) iz-=1;
+  if (keys.KeyS||keys.ArrowDown) iz+=1;
+  if (keys.KeyA||keys.ArrowLeft) ix-=1;
+  if (keys.KeyD||keys.ArrowRight) ix+=1;
+  if (joy.active){ ix+=joy.x; iz+=joy.y; }
+  const mag = Math.min(Math.hypot(ix,iz),1);
+  const running = keys.ShiftLeft||keys.ShiftRight||mag>0.92;
+  const targetSpeed = (!started||mag<0.12) ? 0 : (running?6.6:3.1)*Math.max(mag,0.45);
+  player.speed += (targetSpeed-player.speed)*Math.min(1,dt*10);
+
+  if (started && mag>=0.12){
+    // camera-relative: forward = away from camera, right = screen-right
+    const fwd = new THREE.Vector3(Math.sin(camYaw),0,Math.cos(camYaw));
+    const right = new THREE.Vector3(-Math.cos(camYaw),0,Math.sin(camYaw));
+    const dir = right.multiplyScalar(ix).add(fwd.multiplyScalar(-iz)).normalize();
+    player.pos.addScaledVector(dir, player.speed*dt);
+    // smooth turn toward movement (model faces +Z)
+    let diff = Math.atan2(dir.x,dir.z) - player.heading;
+    diff = Math.atan2(Math.sin(diff),Math.cos(diff));
+    player.heading += diff*Math.min(1,dt*12);
+  }
+  // world boundary + obstacle push-out
+  const dCenter = Math.hypot(player.pos.x,player.pos.z);
+  if (dCenter > WORLD_R-1){ player.pos.multiplyScalar((WORLD_R-1)/dCenter); }
+  for (const o of obstacles){
+    const dx=player.pos.x-o.x, dz=player.pos.z-o.z, d=Math.hypot(dx,dz), min=o.r+0.42;
+    if (d>0.001 && d<min){ player.pos.x=o.x+dx/d*min; player.pos.z=o.z+dz/d*min; }
+  }
+  // jump physics
+  if (!player.grounded){
+    player.velY -= 19*dt;
+    player.pos.y += player.velY*dt;
+    if (player.pos.y<=0){
+      player.pos.y=0; player.grounded=true; landTimer=0.28;
+      setAnim('jumpLand',0.08);
+    } else if (player.velY<1.5) setAnim('jumpAir',0.18);
+  } else if (landTimer>0){ landTimer-=dt; }
+  else if (model){
+    if (player.speed<0.25) setAnim('idle');
+    else if (running) setAnim('run',0.18);
+    else setAnim('walk',0.18);
+  }
+  if (actions.walk) actions.walk.timeScale = THREE.MathUtils.clamp(player.speed/3.1,0.7,1.4);
+  if (actions.run)  actions.run.timeScale  = THREE.MathUtils.clamp(player.speed/6.6,0.8,1.25);
+
+  if (model){
+    model.position.copy(player.pos);
+    model.rotation.y = player.heading;
+    mixer.update(dt);
+  }
+
+  // coins
+  for (const c of coins){
+    if (c.taken) continue;
+    c.mesh.rotation.z += dt*2.6;
+    c.mesh.position.y = 1 + Math.sin(t*2.4+c.phase)*0.16;
+    if (started && player.pos.distanceTo(c.mesh.position)<1.15){
+      c.taken=true; scene.remove(c.mesh); collected++; updateHud();
+      if (collected===coinSpots.length){
+        started=false;
+        $('winText').textContent=`你花了 ${elapsed.toFixed(1)} 秒撿完 12 枚金幣，騎士的骨架動畫（待機／走／跑／跳）全程正常運作 ✅`;
+        $('win').classList.remove('hidden');
+      }
+    }
+  }
+  if (started){ elapsed=(performance.now()-startTime)/1000; $('time').textContent=elapsed.toFixed(1); }
+
+  // follow camera
+  camTarget.set(player.pos.x, player.pos.y+1.7, player.pos.z);
+  const desired = new THREE.Vector3(
+    camTarget.x - Math.sin(camYaw)*Math.cos(camPitch)*camDist,
+    camTarget.y + Math.sin(camPitch)*camDist,
+    camTarget.z - Math.cos(camYaw)*Math.cos(camPitch)*camDist);
+  camera.position.lerp(desired, Math.min(1,dt*7));
+  camera.lookAt(camTarget);
+
+  renderer.render(scene,camera);
+}
+animate();
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
